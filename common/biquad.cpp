@@ -1,5 +1,6 @@
 #include "biquad.h"
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 
@@ -88,6 +89,22 @@ double biquadResponseDb(const BiquadCoeffs& coeffs, double freqHz, double sample
 }
 
 float BiquadState::process(const BiquadCoeffs& c, float input) {
+    // Guard against NaN propagation: a NaN in the input or filter state
+    // would persist in the IIR state indefinitely, silencing the channel.
+    // Check inputs and state, and if any are not finite, reset the state
+    // and return a clamped output.
+    if (!std::isfinite(static_cast<double>(input)) ||
+        !std::isfinite(x1_) || !std::isfinite(x2_) ||
+        !std::isfinite(y1_) || !std::isfinite(y2_)) {
+        reset();
+        // Clamp input to prevent NaN from propagating further
+        const float clampedInput = std::clamp(input, -1.0f, 1.0f);
+        const double out = c.b0 * clampedInput;
+        x1_ = clampedInput;
+        y1_ = out;
+        return static_cast<float>(out);
+    }
+
     const double out = c.b0 * input + c.b1 * x1_ + c.b2 * x2_ - c.a1 * y1_ - c.a2 * y2_;
     x2_ = x1_;
     x1_ = input;

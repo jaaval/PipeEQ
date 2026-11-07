@@ -3,12 +3,15 @@
 #include <condition_variable>
 #include <csignal>
 #include <cstdio>
+#include <cstdlib>
 #include <mutex>
+#include <string>
 
 #include <pipewire/pipewire.h>
 
 #include "audio_engine.h"
 #include "dbus_service.h"
+#include "version.h"
 
 namespace {
 
@@ -21,9 +24,36 @@ void onSignal(int /*signum*/) {
     g_wake.notify_all();
 }
 
+void printUsage(const char* argv0) {
+    std::printf("Usage: %s [OPTION]\n", argv0);
+    std::printf("\n");
+    std::printf("PipeEQ audio router and per-channel equalizer daemon\n");
+    std::printf("\n");
+    std::printf("Options:\n");
+    std::printf("  -h, --help       Show this help message\n");
+    std::printf("  -v, --version    Show version information\n");
+    std::printf("\n");
+    std::printf("Environment:\n");
+    std::printf("  PIPEWIRE_DEBUG   Enable PipeWire debug output\n");
+    std::printf("\n");
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
+    // Handle command-line arguments before pw_init (which may consume them)
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "-h" || arg == "--help") {
+            printUsage(argv[0]);
+            return 0;
+        }
+        if (arg == "-v" || arg == "--version") {
+            std::printf("%s\n", pipeeq::getVersionString().c_str());
+            return 0;
+        }
+    }
+
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
 

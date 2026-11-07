@@ -4,6 +4,7 @@ add_library(eqcore STATIC
     config_io.cpp
     config_migrate.cpp
     eq_response.cpp
+    version.cpp
 )
 
 target_include_directories(eqcore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

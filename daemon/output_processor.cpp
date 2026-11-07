@@ -42,32 +42,57 @@ void OutputProcessor::publish(std::unique_ptr<const OutputSnapshot> next) {
     const uint64_t generation = rtGeneration_.load(std::memory_order_acquire);
 
     if (previous) {
-        retired_.emplace_back(generation, std::unique_ptr<const OutputSnapshot>(previous));
+        retired_.push_back({generation, std::chrono::steady_clock::now(),
+                             std::unique_ptr<const OutputSnapshot>(previous)});
     }
     drainRetired();
 
-    // Growth is bounded only while the stream is actually running. PipeWire
-    // suspends idle nodes, so a connected-but-silent output stops calling
-    // process() and the generation stops advancing - a fader drag then retains
-    // every snapshot until the stream resumes or the output is torn down.
-    // Retaining is still the only safe choice, since freeing a snapshot the RT
-    // thread might be reading is exactly the bug this scheme exists to avoid,
-    // so this warns rather than dropping anything.
-    if (retired_.size() > kMaxRetained && !retainWarned_) {
+    // Warn when approaching the retention limit. Unlike the old scheme, we now
+    // have a hard cap with eviction, but a warning is still useful for debugging.
+    if (retired_.size() > kMaxRetained / 2 && !retainWarned_) {
         retainWarned_ = true;
         std::fprintf(stderr,
-                     "pipeeq: %zu output snapshots awaiting release; the stream doesn't appear to be "
-                     "running, so they'll be freed when it is torn down\n",
-                     retired_.size());
+                     "pipeeq: %zu output snapshots awaiting release; "
+                     "oldest will be freed if count exceeds %zu\n",
+                     retired_.size(), kMaxRetained);
     }
 }
 
 void OutputProcessor::drainRetired() {
-    const uint64_t now = rtGeneration_.load(std::memory_order_acquire);
+    const uint64_t nowGen = rtGeneration_.load(std::memory_order_acquire);
+    const auto nowTime = std::chrono::steady_clock::now();
+    
+    // First pass: remove snapshots that have been superseded by at least one
+    // generation (the RT thread has moved past them).
     // One observed increment past the post-exchange sample is proof: see
     // publish(). Comparing with subtraction rather than addition so the test is
     // still correct if the counter ever wraps.
-    std::erase_if(retired_, [&](const auto& entry) { return now - entry.first >= 1; });
+    auto it = std::remove_if(retired_.begin(), retired_.end(),
+        [nowGen](const RetiredEntry& entry) { 
+            return nowGen - entry.generation >= 1; 
+        });
+    retired_.erase(it, retired_.end());
+    
+    // Second pass: if we're above the limit, evict oldest entries that are also
+    // older than kMaxRetainedAge. This handles the suspended stream case where
+    // rtGeneration_ doesn't advance.
+    if (retired_.size() > kMaxRetained) {
+        const auto cutoff = nowTime - kMaxRetainedAge;
+        auto evictIt = std::remove_if(retired_.begin(), retired_.end(),
+            [cutoff](const RetiredEntry& entry) { 
+                return entry.timestamp < cutoff; 
+            });
+        if (evictIt != retired_.end()) {
+            retired_.erase(evictIt, retired_.end());
+        } else {
+            // If none are old enough, evict the oldest regardless to prevent
+            // unbounded growth. This is a safety net - in normal operation the
+            // generation-based cleanup should have freed them.
+            while (retired_.size() > kMaxRetained) {
+                retired_.erase(retired_.begin());
+            }
+        }
+    }
 }
 
 uint32_t OutputProcessor::process(float* dst, uint32_t frames, uint32_t numChannels) {

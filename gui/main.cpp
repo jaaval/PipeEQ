@@ -6,6 +6,7 @@
 #include "main_window.h"
 #include "model/app_state.h"
 #include "theme/theme.h"
+#include "version.h"
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
@@ -19,6 +20,10 @@ int main(int argc, char** argv) {
     QCommandLineParser parser;
     parser.setApplicationDescription("Per-channel audio routing, volume and EQ for PipeWire.");
     parser.addHelpOption();
+    QCommandLineOption versionOption = parser.addVersionOption();
+    parser.addOption(versionOption);
+    // Set version info - will be shown with --version
+    QApplication::setApplicationVersion(QString::fromStdString(pipeeq::getVersionString()));
 
     QCommandLineOption demoOption(
         "demo", "Run against a fixed fake topology with synthetic levels, with no daemon, no "

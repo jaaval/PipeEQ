@@ -557,7 +557,18 @@ void testLoadV1MigratesAndBacksUp() {
     CHECK_EQ(loaded.config.version, kConfigVersion);
 
     // The original must be recoverable by hand, byte-for-byte.
-    const std::filesystem::path backup = home.configPath().string() + ".v1.bak";
+    // Find the backup file - it now includes a timestamp (e.g., config.json.v1.20241107_123456.bak)
+    std::filesystem::path backup;
+    for (const auto& entry : std::filesystem::directory_iterator(home.configPath().parent_path())) {
+        const std::string filename = entry.path().filename().string();
+        if (filename.find(".v1.") != std::string::npos && 
+            filename.find(".bak") != std::string::npos &&
+            filename.find(home.configPath().filename().string()) != std::string::npos) {
+            backup = entry.path();
+            break;
+        }
+    }
+    CHECK(!backup.empty());
     CHECK(std::filesystem::exists(backup));
     CHECK_EQ(readFile(backup), v1);
 

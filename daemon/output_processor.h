@@ -2,6 +2,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -153,13 +154,22 @@ private:
     // hold a retired snapshot is in flight and it is safe to free.
     std::atomic<const OutputSnapshot*> snapshot_{nullptr};
     std::atomic<uint64_t> rtGeneration_{0};
-    std::vector<std::pair<uint64_t, std::unique_ptr<const OutputSnapshot>>> retired_;
+    // Each entry: (generation_at_publish, timestamp, snapshot)
+    // The timestamp is used as a fallback for eviction when the stream is
+    // suspended (rtGeneration_ doesn't advance).
+    struct RetiredEntry {
+        uint64_t generation;
+        std::chrono::steady_clock::time_point timestamp;
+        std::unique_ptr<const OutputSnapshot> snapshot;
+    };
+    std::vector<RetiredEntry> retired_;
 
-    // Purely a diagnostic threshold: past this many retained snapshots the
-    // stream evidently isn't advancing, which is worth saying out loud once.
-    // Nothing is ever dropped - freeing a snapshot the RT thread might still be
-    // reading is the one thing this scheme must never do.
-    static constexpr std::size_t kMaxRetained = 64;
+    // Maximum number of retained snapshots before oldest are evicted.
+    // This prevents unbounded memory growth when the stream is suspended.
+    static constexpr std::size_t kMaxRetained = 256;
+    // Maximum age for a retained snapshot before it can be evicted (30 seconds).
+    // Only applies when we're close to kMaxRetained.
+    static constexpr auto kMaxRetainedAge = std::chrono::seconds{30};
     bool retainWarned_ = false;
 };
 

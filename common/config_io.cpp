@@ -1,9 +1,11 @@
 #include "config_io.h"
 
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <sstream>
 
@@ -15,6 +17,17 @@
 namespace eqcore {
 
 namespace {
+
+// Returns current timestamp as YYYYMMDD_HHMMSS string for backup files
+std::string currentTimestamp() {
+    const auto now = std::chrono::system_clock::now();
+    const auto time = std::chrono::system_clock::to_time_t(now);
+    std::tm tm_buf;
+    localtime_r(&time, &tm_buf);
+    std::ostringstream oss;
+    oss << std::put_time(&tm_buf, "%Y%m%d_%H%M%S");
+    return oss.str();
+}
 
 // fsyncs a directory so a rename into it is durable. Best effort: some
 // filesystems reject it, which is not a reason to fail the save.
@@ -145,7 +158,8 @@ LoadResult loadConfig() {
         // Copy the original aside BEFORE anything can overwrite it. If the
         // backup can't be written, refuse the migration rather than proceed
         // with an unreversible one.
-        const std::string backupPath = result.path + ".v" + std::to_string(version) + ".bak";
+        const std::string timestamp = currentTimestamp();
+        const std::string backupPath = result.path + ".v" + std::to_string(version) + "." + timestamp + ".bak";
         std::error_code ec;
         std::filesystem::copy_file(result.path, backupPath,
                                     std::filesystem::copy_options::overwrite_existing, ec);
