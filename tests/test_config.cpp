@@ -6,6 +6,7 @@
 // config written by the shipped v1 daemon - so this asserts against a document
 // that really exists rather than an idealized one.
 
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
@@ -557,16 +558,57 @@ void testLoadV1MigratesAndBacksUp() {
     CHECK_EQ(loaded.config.version, kConfigVersion);
 
     // The original must be recoverable by hand, byte-for-byte.
-    // Find the backup file - it now includes a timestamp (e.g., config.json.v1.20241107_123456.bak)
+    // Find the backup file - it now includes a timestamp with microseconds
+    // Format: config.json.v1.YYYYMMDD_HHMMSS_mmmmmm.bak
     std::filesystem::path backup;
+    const std::string baseName = home.configPath().filename().string();
+    const std::string expectedPrefix = baseName + ".v1.";
+    const std::string expectedSuffix = ".bak";
+    
     for (const auto& entry : std::filesystem::directory_iterator(home.configPath().parent_path())) {
         const std::string filename = entry.path().filename().string();
-        if (filename.find(".v1.") != std::string::npos && 
-            filename.find(".bak") != std::string::npos &&
-            filename.find(home.configPath().filename().string()) != std::string::npos) {
-            backup = entry.path();
-            break;
+        
+        // Check exact prefix and suffix
+        if (filename.size() < expectedPrefix.size() + expectedSuffix.size()) {
+            continue;
         }
+        
+        if (filename.compare(0, expectedPrefix.size(), expectedPrefix) != 0) {
+            continue;
+        }
+        
+        if (filename.compare(filename.size() - expectedSuffix.size(), expectedSuffix.size(), expectedSuffix) != 0) {
+            continue;
+        }
+        
+        // The middle part should be: YYYYMMDD_HHMMSS_mmmmmm (8+1+6+1+6 = 22 chars)
+        const std::string timestampPart = filename.substr(expectedPrefix.size(), 
+                                                            filename.size() - expectedPrefix.size() - expectedSuffix.size());
+        if (timestampPart.size() != 22) {
+            continue;
+        }
+        
+        // Validate timestamp format: 8 digits, underscore, 6 digits, underscore, 6 digits
+        if (timestampPart[8] != '_' || timestampPart[15] != '_') {
+            continue;
+        }
+        
+        // All digits in the right places
+        bool allDigits = true;
+        for (size_t i = 0; i < timestampPart.size(); ++i) {
+            if (i == 8 || i == 15) continue; // underscores
+            if (!std::isdigit(timestampPart[i])) {
+                allDigits = false;
+                break;
+            }
+        }
+        if (!allDigits) {
+            continue;
+        }
+        
+        // Found the correct backup file
+        backup = entry.path();
+        break;
     }
     CHECK(!backup.empty());
     CHECK(std::filesystem::exists(backup));

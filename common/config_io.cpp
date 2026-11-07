@@ -18,14 +18,27 @@ namespace eqcore {
 
 namespace {
 
-// Returns current timestamp as YYYYMMDD_HHMMSS string for backup files
+// Returns current timestamp as YYYYMMDD_HHMMSS_mmmmmm string for backup files
+// Uses UTC timezone to ensure consistency across systems.
 std::string currentTimestamp() {
     const auto now = std::chrono::system_clock::now();
     const auto time = std::chrono::system_clock::to_time_t(now);
+    
+    // Get microseconds since epoch
+    const auto sinceEpoch = now.time_since_epoch();
+    const auto micros = std::chrono::duration_cast<std::chrono::microseconds>(sinceEpoch).count() % 1000000;
+    
     std::tm tm_buf;
-    localtime_r(&time, &tm_buf);
+    // Use gmtime_r for UTC instead of localtime_r to avoid timezone issues
+    if (gmtime_r(&time, &tm_buf) == nullptr) {
+        // Fallback to local time if gmtime_r fails (should not happen)
+        localtime_r(&time, &tm_buf);
+    }
+    
     std::ostringstream oss;
     oss << std::put_time(&tm_buf, "%Y%m%d_%H%M%S");
+    // Append microseconds with leading zeros
+    oss << '_' << std::setfill('0') << std::setw(6) << micros;
     return oss.str();
 }
 

@@ -73,24 +73,21 @@ void OutputProcessor::drainRetired() {
         });
     retired_.erase(it, retired_.end());
     
-    // Second pass: if we're above the limit, evict oldest entries that are also
-    // older than kMaxRetainedAge. This handles the suspended stream case where
-    // rtGeneration_ doesn't advance.
-    if (retired_.size() > kMaxRetained) {
+    // Second pass: ensure we stay under the limit. This handles the suspended
+    // stream case where rtGeneration_ doesn't advance. Use a loop to guarantee
+    // we eventually get under the limit, even if we need to remove multiple batches.
+    while (retired_.size() > kMaxRetained) {
         const auto cutoff = nowTime - kMaxRetainedAge;
         auto evictIt = std::remove_if(retired_.begin(), retired_.end(),
             [cutoff](const RetiredEntry& entry) { 
                 return entry.timestamp < cutoff; 
             });
         if (evictIt != retired_.end()) {
+            // Remove all entries that are too old
             retired_.erase(evictIt, retired_.end());
         } else {
-            // If none are old enough, evict the oldest regardless to prevent
-            // unbounded growth. This is a safety net - in normal operation the
-            // generation-based cleanup should have freed them.
-            while (retired_.size() > kMaxRetained) {
-                retired_.erase(retired_.begin());
-            }
+            // No old entries found, evict the oldest one to prevent unbounded growth
+            retired_.erase(retired_.begin());
         }
     }
 }

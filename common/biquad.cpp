@@ -92,15 +92,15 @@ float BiquadState::process(const BiquadCoeffs& c, float input) {
     // Guard against NaN propagation: a NaN in the input or filter state
     // would persist in the IIR state indefinitely, silencing the channel.
     // Check inputs and state, and if any are not finite, reset the state
-    // and return a clamped output.
-    if (!std::isfinite(static_cast<double>(input)) ||
-        !std::isfinite(x1_) || !std::isfinite(x2_) ||
-        !std::isfinite(y1_) || !std::isfinite(y2_)) {
+    // and return zero output (clamping NaN doesn't work - clamp(NaN) = NaN).
+    if (!std::isfinite(input) ||
+        !std::isfinite(static_cast<float>(x1_)) || !std::isfinite(static_cast<float>(x2_)) ||
+        !std::isfinite(static_cast<float>(y1_)) || !std::isfinite(static_cast<float>(y2_))) {
         reset();
-        // Clamp input to prevent NaN from propagating further
-        const float clampedInput = std::clamp(input, -1.0f, 1.0f);
-        const double out = c.b0 * clampedInput;
-        x1_ = clampedInput;
+        // Replace NaN/inf with zero to prevent propagation
+        const float safeInput = std::isfinite(input) ? input : 0.0f;
+        const double out = c.b0 * safeInput;
+        x1_ = safeInput;
         y1_ = out;
         return static_cast<float>(out);
     }
