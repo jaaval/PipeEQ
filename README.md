@@ -35,6 +35,22 @@ and Qt6 `Widgets` for the GUI.
 sudo pacman -S --needed cmake gcc pkgconf pipewire sdbus-cpp nlohmann-json qt6-base
 ```
 
+On Arch (or an Arch derivative) you can instead build and install a package
+with makepkg. From a checkout of this repository:
+
+```sh
+cd packaging/arch
+makepkg -si
+```
+
+This builds the committed state of the checkout, runs the test suites, and
+installs the binaries, the systemd user unit and the D-Bus activation file.
+To build a published revision rather than your checkout, override the source:
+
+```sh
+PIPEEQ_SRC=https://github.com/jaaval/PipeEQ.git makepkg -si
+```
+
 **Debian / Ubuntu:**
 
 ```sh

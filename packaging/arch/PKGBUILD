@@ -1,0 +1,41 @@
+# Builds PipeEQ from this checkout by default: makepkg clones the repository
+# two directories up (the committed state, so local edits need a commit first).
+# To build a published revision instead, override the source, e.g.:
+#
+#   PIPEEQ_SRC=https://github.com/jaaval/PipeEQ.git makepkg
+#
+# The build and test directories live under src/, so the checkout's own
+# build/ is never touched.
+
+pkgname=pipeeq
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Linux audio router and per-channel equaliser built on PipeWire'
+arch=(x86_64)
+url='https://github.com/jaaval/PipeEQ'
+license=(MIT)
+depends=(pipewire sdbus-cpp nlohmann-json qt6-base)
+makedepends=(git cmake)
+checkdepends=()
+source=("pipeeq::git+${PIPEEQ_SRC:-file://$(cd "$startdir/../.." && pwd)}")
+sha256sums=('SKIP')
+
+build() {
+    cmake -S "$srcdir/pipeeq" -B build \
+        -DCMAKE_BUILD_TYPE=None \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DPIPEEQ_BUILD_GUI=ON \
+        -DPIPEEQ_BUILD_TESTS=ON
+    cmake --build build
+}
+
+check() {
+    ctest --test-dir build --output-on-failure
+}
+
+package() {
+    DESTDIR="$pkgdir" cmake --install build
+
+    install -Dm644 "$srcdir/pipeeq/LICENSE" \
+        "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
